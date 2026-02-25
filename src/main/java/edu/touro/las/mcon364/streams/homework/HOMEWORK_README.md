@@ -1,3 +1,76 @@
+MY NOTES:
+Common Terminal Operations
+
+.sum()
+Result Type: double, int, or long
+What it does: Adds up all the numbers in the stream. (Only available on DoubleStream, IntStream, and LongStream).
+
+.count()
+Result Type: long
+What it does: Returns the total number of elements that reached the end of the stream after filtering.
+
+.average()
+Result Type: OptionalDouble
+What it does: Calculates the arithmetic mean. It returns an Optional in case the stream is empty (to avoid dividing by zero).
+
+.collect(collector)
+
+Result Type: List, Set, Map, or other collections.
+
+What it does: The "multi-tool" of streams. It gathers all elements into a container (like toSet() which you used).
+
+.forEach(action)
+Result Type: void (Returns nothing)
+What it does: Iterates over every element and performs an action, like System.out.println.
+
+.anyMatch(predicate)
+Result Type: boolean
+What it does: Checks if at least one element matches a condition and returns true or false immediately.
+
+.max(comparator) / .min(comparator)
+Result Type: Optional<T>
+What it does: Finds the largest or smallest element based on a rule you provide.
+
+.reduce(identity, accumulator)
+Result Type: The same type as the elements (e.g., double).
+What it does: Combines all elements into a single result using a custom formula (like multiplying all numbers together).
+
+The 3 Ingredients of Reduce
+Identity: The starting value (e.g., 0 for addition, 1 for multiplication).
+Accumulator: A function that takes two values and turns them into one (e.g., a + b).
+
+Example 1: Summing Numbers (The Manual Way)
+While you would usually use .sum(), here is how reduce would do the same thing:
+
+List<Integer> numbers = List.of(1, 2, 3, 4);
+int sum = numbers.stream()
+.reduce(0, (a, b) -> a + b);
+// Result: 10
+
+Example 2: Concatenating Strings
+If you wanted to turn a list of names into one single comma-separated string:
+
+List<String> names = List.of("Laptop", "Tablet", "Phone");
+String catalog = names.stream()
+.reduce("", (partialString, element) -> partialString + " " + element);
+// Result: " Laptop Tablet Phone"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # Homework: E-Commerce Order Analytics
 
 **File:** `StreamHomework.java`

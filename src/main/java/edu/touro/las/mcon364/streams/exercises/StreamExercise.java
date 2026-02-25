@@ -4,6 +4,7 @@ import java.util.*;
 import java.util.stream.*;
 // Random: Lambda: s -> s.length() is equal to
 //Method Reference: String::length
+//order -> order.customerId(), AKA CustomerOrder::customerId
 /**
  * In-Class Exercise: Working with Streams
  * Time: ~40 minutes
