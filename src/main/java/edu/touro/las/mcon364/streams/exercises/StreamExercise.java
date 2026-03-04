@@ -2,7 +2,9 @@ package edu.touro.las.mcon364.streams.exercises;
 
 import java.util.*;
 import java.util.stream.*;
-
+// Random: Lambda: s -> s.length() is equal to
+//Method Reference: String::length
+//order -> order.customerId(), AKA CustomerOrder::customerId
 /**
  * In-Class Exercise: Working with Streams
  * Time: ~40 minutes
@@ -45,7 +47,7 @@ public class StreamExercise {
     public List<String> getAllStudentNames() {
         // TODO: Implement using streams
         // Hint: Use keySet().stream() and sorted()
-        return null;
+        return gradebook.keySet().stream().sorted().toList();
     }
     
     /**
@@ -55,7 +57,7 @@ public class StreamExercise {
      */
     public long countStudents() {
         // TODO: Implement using streams
-        return 0;
+        return gradebook.keySet().stream().count();
     }
 
     /**
@@ -79,7 +81,10 @@ public class StreamExercise {
         // 2. Wrap it in Optional.ofNullable(...)
         // 3. Use orElse(...) to return an empty list if null
 
-        return null; // Replace with your implementation
+        // we need the Optional.ofNullable to make the list on the right into an Optional
+        Optional<List<Integer>>  gradeList = Optional.ofNullable(gradebook.get(studentName));
+
+        return gradeList.orElse(new ArrayList<>());
     }
     // =========================================================================
     // PART 2: Grade Analysis
@@ -92,11 +97,34 @@ public class StreamExercise {
      * Example: calculateAverage("Alice") -> 90.6
      * Example: calculateAverage("Unknown") -> 0.0
      */
+    /**
+     * When you call .stream() on an Optional<List<Integer>>, you aren't getting a stream
+     * of the grades. You are getting a stream of the list itself. It's a stream with one single
+     * item in it: the List.
+     * Because a List is not an Integer, you can't call intValue() on it.
+     * To fix this, you need to "flatten" that list into a stream of its individual
+     * numbers using flatMap.
+     */
     public double calculateAverage(String studentName) {
         // TODO: Implement using streams
         // Hint: Use mapToInt() and average()
-        return 0.0;
+        Optional<List<Integer>>  gradeList = Optional.ofNullable(gradebook.get(studentName));
+
+        return gradeList.stream()            // Stream<List<Integer>>
+                .flatMap(List::stream)       // Stream<Integer>
+                .mapToInt(Integer::intValue) // Unbox Integer to int
+                .average()                   // Returns an OptionalDouble - so we NEED the orElse
+                                             // so java knows what to do if there are no values in the list
+                .orElse(0.0);                // Default to 0 if list is empty
     }
+    /**
+     * we could have simply done this also:
+     * return getStudentGrades(studentName) // Reuse the method from Task 1.3 so we avoid nulls
+     *         .stream()                    // we ensured name existed there so dont need to do it again
+     *         .mapToInt(Integer::intValue)     // Convert Integer objects to primitive ints
+     *         .average()
+     *         .orElse(0.0);
+     */
     
     /**
      * Task 2.2: Flatten all grades into a single sorted list.
@@ -106,18 +134,33 @@ public class StreamExercise {
     public List<Integer> getAllGradesFlattened() {
         // TODO: Implement using streams
         // Hint: Use flatMap() to flatten the lists
-        return null;
+        return gradebook.values().stream()        // Stream<List<Integer>>
+                .flatMap(List::stream)            // Stream<Integer>
+                .sorted()                     // Sort the numbers while they are in the stream
+                .toList();                   // Collect them into the final List
     }
     
     /**
      * Task 2.3: Find the highest grade across all students.
      * 
      * Expected output: 100 (Grace has perfect scores)
+     *
+     *
+     * You use flatMap whenever you have a "Stream of Containers" (like a Stream of Lists, Sets,
+     * or Optionals) but you actually want to work with the items inside those containers.
+     * Without flatMap, you’re trying to sort or average the "boxes" themselves.
+     * With flatMap, you’re dumping the contents of all those boxes onto a single conveyor belt.
+     *
      */
     public int findHighestGrade() {
         // TODO: Implement using streams
         // Hint: Flatten first, then find max
-        return 0;
+        return gradebook.values().stream().    // we got the values (Collection of Lists)
+                flatMap(List::stream).         // then we open the 'boxes' with flatMap
+                max(Integer::compareTo).     // Integer::compareTo tells Java to use the standard numerical order. We can do Double::compareTo for Doubles
+                orElse(0);             // max returns an Optional so we need to deal with it
+                                             // if thees a value, we need to unbox it. If not, we return 0
+
     }
     
     /**
@@ -127,7 +170,10 @@ public class StreamExercise {
      */
     public int findLowestGrade() {
         // TODO: Implement using streams
-        return 0;
+        return gradebook.values().stream()
+                .flatMap(List::stream)
+                .min(Integer::compareTo)
+                .orElse(0);
     }
     
     /**
@@ -138,7 +184,9 @@ public class StreamExercise {
     public long getTotalGradeCount() {
         // TODO: Implement using streams
         // Hint: You can use flatMap and count, or sum the sizes
-        return 0;
+        return gradebook.values().stream()
+                .flatMap(List::stream)
+                .count(); // count() returns a 'long'
     }
     
     // =========================================================================
@@ -149,21 +197,41 @@ public class StreamExercise {
      * Task 3.1: Get names of students whose average is >= threshold.
      * 
      * Example: getPassingStudents(80) -> [Alice, Carol, Eva, Grace]
+     *
+     * SEE Task 3.2 for alternative way.
      */
     public List<String> getPassingStudents(double threshold) {
         // TODO: Implement using streams
         // Hint: Filter entries based on average of their grades
-        return null;
+        // we first filter entries, then we collect keys
+
+        return gradebook.entrySet().stream()
+            // First we need to filter: calculate average of the list (value) and compare to threshold
+            .filter(entry -> entry.getValue().stream()
+                .mapToInt(Integer::intValue)
+                .average()
+                .orElse(0.0) >= threshold)
+                // Then we will: Map: transform the Entry object into just the String (name)
+                .map(Map.Entry::getKey)
+                // and last we will collect - turn the stream of names into a List
+                .toList();
     }
     
     /**
      * Task 3.2: Get names of students whose average is < threshold.
      * 
      * Example: getFailingStudents(70) -> [Frank]
+     *
+     * see Task 3.1 for alternative way
      */
     public List<String> getFailingStudents(double threshold) {
         // TODO: Implement using streams
-        return null;
+        return gradebook.entrySet().stream()
+                // we will use the student's name (the Key) to get their average
+                .filter(entry -> calculateAverage(entry.getKey())<threshold)
+                //if the filter passes we keep only the name
+                .map(Map.Entry::getKey)
+                .toList();
     }
     
     /**
@@ -185,10 +253,25 @@ public class StreamExercise {
      *   "F" -> [Frank]
      * }
      */
+
     public Map<String, List<String>> groupByPerformance() {
         // TODO: Implement using streams
         // Hint: Use Collectors.groupingBy() with a classifier function
-        return null;
+        // The sorter picks up a name- for example alice. Then the classifier (calculateAvg)
+        // runs to determine which bucket alice should go into: A, B, C, D, or F.
+        // Then the sorter goes to the next name
+        // the groupingBy is automatically adding the items to their respective lists
+        return gradebook.keySet().stream()
+                .collect(Collectors.groupingBy(
+                        name -> {
+                            double avg = calculateAverage(name);
+                            if (avg >= 90) return "A";
+                            if (avg >= 80) return "B";
+                            if (avg >= 70) return "C";
+                            if (avg >= 60) return "D";
+                            return "F";
+                        }
+                ));
     }
     
     /**
@@ -199,7 +282,11 @@ public class StreamExercise {
     public Map<String, Double> getStudentAverages() {
         // TODO: Implement using streams
         // Hint: Use Collectors.toMap() with a value mapper that calculates average
-        return null;
+        return gradebook.keySet().stream()
+                .collect(Collectors.toMap(
+                        name -> name,  //key mapper
+                         name -> calculateAverage(name) //value mapper
+                ));
     }
     
     /**
@@ -210,7 +297,19 @@ public class StreamExercise {
     public String findTopPerformer() {
         // TODO: Implement using streams
         // Hint: Use max() with a comparator based on average
-        return null;
+        // B4 we used Integer::compareTo bc we already looking at the numbers..
+        // Now- we are looking at Strings (names), but we don't want to sort them alphabetically,
+        // we want to sort them by a derived value- their avg.
+        // So the Comparator.comparingDouble tells Java: Don't look at the Strings themselves.
+        // Instead, run this function on each String to get a double, and compare those doubles.
+        // we are dealing with the keySet so we have a collection of Strings on our conveyor belt
+        // so when we call max(), we are not getting the highest avg, rather we are getting
+        // the highest name based on its average.
+
+        return gradebook.keySet().stream()
+                .max(Comparator.comparingDouble(name -> calculateAverage(name)))
+                // Return the name, or an empty string if no students exist
+                .orElse("");
     }
 
     // =========================================================================

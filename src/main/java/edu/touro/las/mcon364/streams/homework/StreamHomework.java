@@ -2,6 +2,9 @@ package edu.touro.las.mcon364.streams.homework;
 
 import java.time.*;
 import java.util.*;
+import java.util.stream.Collectors;
+
+import static java.util.stream.Collectors.*;
 
 /**
  * Homework: E-Commerce Order Analytics
@@ -178,10 +181,23 @@ public class StreamHomework {
      * 
      * Expected: ~5765.87
      */
+    //Stream<CustomerOrder> is a stream of complex objects.
+    // and You can't perform math (like sum or average) on objects because Java doesn't
+    // know which part of the object to add up.
+    // so mapToDouble bridges that gap by transforming the stream of objects into a DoubleStream,
+    // which is a stream of primitive numbers that Java knows how to calculate.
+    // so we send in Stream<CustomerOrder> , then we do getTotal() on each delivered order
+    // in the stream, and then we use a DoubleStream so we can add them all up, to one big total
+
+    // if we were dealing with strings and not enums we would do:
+    // .filter(order -> "DELIVERED".equals(order.status()))
     public double getTotalRevenue() {
         // TODO: Implement using streams
         // Hint: Filter by DELIVERED status, then sum order totals
-        return 0.0;
+        return customerOrders.stream()
+                .filter(order -> order.status() == OrderStatus.DELIVERED)
+                .mapToDouble(CustomerOrder::getTotal)
+                .sum();
     }
     
     /**
@@ -191,7 +207,10 @@ public class StreamHomework {
      */
     public long getOrderCount(OrderStatus status) {
         // TODO: Implement using streams
-        return 0;
+        // we are taking one order in at a time and we are checking if
+        // the status is = to status we are looking for. When we are done filtering, we
+        // count how many orders we got.
+        return customerOrders.stream().filter(order -> order.status() == status).count();
     }
     
     /**
@@ -202,7 +221,17 @@ public class StreamHomework {
     public Set<Product> getUniqueProducts() {
         // TODO: Implement using streams
         // Hint: Use flatMap to get all OrderItems, then map to Product
-        return null;
+        // Since CustomerOrder is a record, we have the items() , call it and get
+        // all the items in an order. Then since OrderItem is a record, we have the product(),
+        // so we call it and now have a stream of all the products. Then we collect them
+        // into a set so we wont have any duplicates
+        return customerOrders.stream()
+                // 1. Turn each Order into a Stream of its OrderItems
+                .flatMap(order -> order.items().stream())
+                // 2. Extract the Product from the OrderItem
+                .map(OrderItem::product)
+                // 3. Collect into a Set - so we remove duplicates
+                .collect(toSet());
     }
     
     /**
@@ -210,10 +239,16 @@ public class StreamHomework {
      * 
      * Expected: ~1153.17
      */
+    // Since both sum() and average () are terminal ops- you MUST pick one or the other.
+    // A terminal op is a signal that stream is closed, so ONLY ONE terminal op per stream
     public double getAverageOrderValue() {
         // TODO: Implement using streams
         // Hint: Filter delivered orders, map to total, get average
-        return 0.0;
+        return customerOrders.stream()
+                .filter(order -> order.status() == OrderStatus.DELIVERED )
+                .mapToDouble(CustomerOrder::getTotal)
+                .average()
+                .orElse(0.0);
     }
     
     // =========================================================================
@@ -227,10 +262,21 @@ public class StreamHomework {
      * 
      * Expected includes: {C001=1509.93, C002=899.97, ...}
      */
+    // groupingBy -> Grouping many items into one key.
+    // toMap -> Mapping one item to one unique key.
     public Map<String, Double> getRevenueByCustomer() {
         // TODO: Implement using streams
         // Hint: Filter delivered, group by customerId, sum totals
-        return null;
+        // (summingDouble): Instead of just putting the whole Order object into the drawer aka as the Value,
+        // summingDouble acts like a tiny calculator sitting inside that drawer.
+        // Every time an order for C001 comes in, the calculator grabs the total,
+        // adds it to the current running sum, and throws the rest of the order away.
+        return customerOrders.stream()
+                .filter(order -> order.status() == OrderStatus.DELIVERED)
+                .collect(Collectors.groupingBy(
+                        CustomerOrder::customerId, // the Key
+                        summingDouble(CustomerOrder::getTotal) // the Value
+                ));
     }
     
     /**
@@ -240,10 +286,23 @@ public class StreamHomework {
      * 
      * Example: getTopCustomers(3) -> [C004, C001, C006] (or similar based on data)
      */
+    // in 2.1 we have each customer associated with the ttl amount they spent in an unsorted Map
+    // now- we will need to take those results and pass them thru a second stream, so they are sorted
     public List<String> getTopCustomers(int n) {
         // TODO: Implement using streams
         // Hint: Use getRevenueByCustomer(), sort by value descending, limit
-        return null;
+        // get the map we built in 2.1
+        Map<String, Double> revenueMap = getRevenueByCustomer();
+        return revenueMap.entrySet().stream()
+                // Map.Entry is the class name. <String, Double> is a Type Hint- the Key is a String and the Value is a Double
+                // comparingByValue() only looks at values and sorts them from smallest to largest
+                // then we do .reversed() so we go from largest to smallest and have the top customers first
+                .sorted(Map.Entry.<String, Double>comparingByValue().reversed())
+                //  we use limit() to keep only the top 'n' customers
+                .limit(n)
+                // we only want the ID (the Key)
+                .map(Map.Entry::getKey)
+                .toList();
     }
     
     /**
@@ -251,10 +310,17 @@ public class StreamHomework {
      * 
      * Returns: Map of customerId → number of orders placed
      */
+    // when we use groupingBy, we r sorting objects into piles based on a key (the Customer ID).
+    // The counting() collector stands over each pile and basically clicks a tally counter every time an
+    // item is tossed into that specific pile.- ID
     public Map<String, Long> getCustomerOrderCounts() {
         // TODO: Implement using streams
         // Hint: Group by customerId, count
-        return null;
+        return customerOrders.stream()
+                .collect(groupingBy(
+                        order -> order.customerId(), // the Key AKA CustomerOrder::customerId
+                        counting()
+                ));
     }
     
     /**
@@ -265,7 +331,12 @@ public class StreamHomework {
     public List<String> getCustomersWithMultipleOrders() {
         // TODO: Implement using streams
         // Hint: Use getCustomerOrderCounts(), filter count > 1
-        return null;
+        Map<String, Long> ID_withOrderCount=getCustomerOrderCounts();
+        return ID_withOrderCount.entrySet().stream()
+                .filter(ID -> ID.getValue()>1 )
+                // we only want the ID- the Key
+                .map(Map.Entry::getKey)
+                .toList();
     }
     
     // =========================================================================
@@ -282,7 +353,16 @@ public class StreamHomework {
     public Map<String, Double> getRevenueByCategory() {
         // TODO: Implement using streams
         // Hint: Filter delivered, flatMap to items, group by category
-        return null;
+        return customerOrders.stream()
+                .filter(order -> order.status() == OrderStatus.DELIVERED)
+                // turn each Order into a Stream of its OrderItems
+                .flatMap(order -> order.items().stream())
+                // group by the category - which is inside the item's product
+                .collect(groupingBy(
+                        item -> item.product().category(),  //key
+                        //  Sum the revenue (price * quantity)
+                        summingDouble(item -> item.product().price() * item.quantity()) //value
+                ));
     }
     
     /**
@@ -293,7 +373,20 @@ public class StreamHomework {
     public List<Product> getTopSellingProducts(int n) {
         // TODO: Implement using streams
         // Hint: flatMap to items, group by product, sum quantities, sort
-        return null;
+        // First : Map of Product -> Total Quantity Sold
+        Map<Product, Integer> productQuantities = customerOrders.stream()
+                .flatMap(order -> order.items().stream())
+                .collect(groupingBy(
+                        OrderItem::product,              // Key
+                        summingInt(OrderItem::quantity)  // Value: Sum of quantities
+                ));
+
+        // Then: Stream the map, sort by quantity (value) descending
+        return productQuantities.entrySet().stream()
+                .sorted(Map.Entry.<Product, Integer>comparingByValue().reversed())
+                .limit(n)
+                .map(Map.Entry::getKey) // Extract the Product object- we only want the key
+                .toList();
     }
     
     /**
@@ -304,7 +397,14 @@ public class StreamHomework {
     public Map<String, Integer> getProductQuantitySold() {
         // TODO: Implement using streams
         // Hint: flatMap, group by product id, sum quantity
-        return null;
+        return customerOrders.stream()
+                // we break down each order to get the individual items
+                .flatMap(order -> order.items().stream())
+                // we group by prod ID
+                .collect(groupingBy(
+                        item -> item.product().id(),     // Key: String (ID)
+                        summingInt(OrderItem::quantity) // Value: Total Quantity
+                ));
     }
     
     /**
@@ -316,7 +416,26 @@ public class StreamHomework {
         // TODO: Implement using streams
         // Hint: This is more complex - consider using Collectors.teeing() 
         // or computing in multiple steps
-        return null;
+        return customerOrders.stream()
+                .filter(order -> order.status() == OrderStatus.DELIVERED)
+                .flatMap(order -> order.items().stream())
+                .collect(groupingBy(
+                        item -> item.product().category(), // the Key
+                        collectingAndThen(toList(), items -> {
+
+                            // Calculate revenue from the list of items
+                            double totalRev = items.stream()
+                                    .mapToDouble(i -> i.product().price() * i.quantity())
+                                    .sum();
+
+                            // Calculate quantity from the list of items
+                            int totalQty = items.stream()
+                                    .mapToInt(OrderItem::quantity)
+                                    .sum();
+
+                            return new CategorySummary(totalRev, totalQty); // the Value
+                        })
+                ));
     }
     
     // =========================================================================
@@ -331,7 +450,8 @@ public class StreamHomework {
     public Map<YearMonth, List<CustomerOrder>> getOrdersByMonth() {
         // TODO: Implement using streams
         // Hint: Use YearMonth.from(order.orderDate()) as classifier
-        return null;
+        return customerOrders.stream()
+                .collect(groupingBy(order -> YearMonth.from(order.orderDate())));
     }
     
     /**
@@ -342,7 +462,12 @@ public class StreamHomework {
     public Map<YearMonth, Double> getMonthlyRevenue() {
         // TODO: Implement using streams
         // Hint: Filter delivered, group by month, sum totals
-        return null;
+        return customerOrders.stream()
+                .filter(order -> order.status() == OrderStatus.DELIVERED)
+                .collect(groupingBy(
+                        order -> YearMonth.from(order.orderDate()), // Key
+                        summingDouble(CustomerOrder::getTotal)     // Value
+                ));
     }
     
     /**
@@ -353,7 +478,9 @@ public class StreamHomework {
     public List<CustomerOrder> getOrdersInDateRange(LocalDate start, LocalDate end) {
         // TODO: Implement using streams
         // Hint: Filter using !isBefore(start) && !isAfter(end)
-        return null;
+        return customerOrders.stream()
+                .filter(order -> !order.orderDate().isBefore(start) && !order.orderDate().isAfter(end))
+                .toList();
     }
     
     /**
@@ -364,7 +491,9 @@ public class StreamHomework {
     public Map<LocalDate, Long> getDailyOrderCounts() {
         // TODO: Implement using streams
         // Hint: Group by orderDate, count
-        return null;
+        return customerOrders.stream()
+                .collect(groupingBy(order -> order.orderDate(), counting()));
+
     }
     
     // =========================================================================
